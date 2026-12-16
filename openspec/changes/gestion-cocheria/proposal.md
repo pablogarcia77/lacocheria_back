@@ -7,9 +7,9 @@ La gestión de asociados, planes y cobros requiere una API persistente con traza
 ## What Changes
 
 - Incorporar autenticación JWT de seis horas y administración de usuarios con cuatro roles.
-- Registrar grupos familiares con titular obligatorio, integrantes y adherentes; asignar un plan vigente por grupo.
-- Administrar planes con rango etario, prestación funeraria, beneficios y tarifas históricas (cuota y cargo por adherente).
-- Generar cuotas mensuales y registrar pagos manuales con control de duplicados y trazabilidad.
+- Registrar grupos familiares con titular obligatorio, fecha de nacimiento de cada integrante y un plan compartible entre grupos; el rango de edad no restringe la asignación.
+- Administrar planes con rango etario, prestación funeraria, beneficios y tarifas históricas vigentes desde el inicio de cada mes (cuota y cargo por adherente).
+- Generar cuotas mensuales, registrar pagos manuales atrasados y ajustar con trazabilidad las cuotas abiertas de todos los grupos al cambiar la tarifa.
 
 ## Capabilities
 

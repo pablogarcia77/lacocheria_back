@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -44,7 +45,7 @@ public class FamilyService {
 
         Family family = new Family(input.planId());
         input.members().forEach(member -> family.addMember(member.dni(), member.name(), member.phone(),
-                member.address(), member.relationship(), member.relationshipDescription()));
+                member.address(), member.birthDate(), member.relationship(), member.relationshipDescription()));
         return FamilyResponse.from(save(family));
     }
 
@@ -67,11 +68,11 @@ public class FamilyService {
         }
         family.getMembers().forEach(member -> {
             MemberInput replacement = replacements.remove(member.getDni());
-            member.revise(replacement.name(), replacement.phone(), replacement.address(),
+            member.revise(replacement.name(), replacement.phone(), replacement.address(), replacement.birthDate(),
                     replacement.relationship(), replacement.relationshipDescription());
         });
         replacements.values().forEach(member -> family.addMember(member.dni(), member.name(), member.phone(),
-                member.address(), member.relationship(), member.relationshipDescription()));
+                member.address(), member.birthDate(), member.relationship(), member.relationshipDescription()));
         family.setPlanId(input.planId());
         return FamilyResponse.from(save(family));
     }
@@ -132,12 +133,20 @@ public class FamilyService {
             }
             normalized.add(new MemberInput(dni, required(member.name(), "Name", 255),
                     required(member.phone(), "Phone", 255), required(member.address(), "Address", 255),
-                    member.relationship(), optional(member.relationshipDescription(), 255)));
+                    requiredBirthDate(member.birthDate()), member.relationship(),
+                    optional(member.relationshipDescription(), 255)));
         }
         if (titularCount != 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A family requires exactly one titular");
         }
         return new FamilyInput(request.planId(), normalized);
+    }
+
+    private LocalDate requiredBirthDate(LocalDate birthDate) {
+        if (birthDate == null || birthDate.isAfter(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Birth date is required and cannot be in the future");
+        }
+        return birthDate;
     }
 
     private String required(String value, String field, int maxLength) {
@@ -160,7 +169,7 @@ public class FamilyService {
     private record FamilyInput(Long planId, List<MemberInput> members) {
     }
 
-    private record MemberInput(String dni, String name, String phone, String address,
+    private record MemberInput(String dni, String name, String phone, String address, LocalDate birthDate,
                                FamilyRelationship relationship, String relationshipDescription) {
     }
 }

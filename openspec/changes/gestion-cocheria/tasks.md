@@ -7,3 +7,6 @@
 - [x] Implementar planes, beneficios e historial semestral de tarifas.
 - [x] Implementar cuotas mensuales y pagos manuales.
 - [x] Publicar repositorio solicitado.
+- [x] Confirmar planes compartidos y nacimientos por integrante sin bloqueo etario.
+- [x] Permitir pagos atrasados y registrar ajustes de cuotas abiertas ante cambios mensuales de tarifa.
+- [x] Verificar escenario actualizado y publicar los cambios.

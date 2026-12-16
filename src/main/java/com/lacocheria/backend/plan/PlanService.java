@@ -1,5 +1,6 @@
 package com.lacocheria.backend.plan;
 
+import com.lacocheria.backend.billing.BillingRepricingService;
 import com.lacocheria.backend.plan.PlanDtos.BenefitView;
 import com.lacocheria.backend.plan.PlanDtos.CreateRequest;
 import com.lacocheria.backend.plan.PlanDtos.DetailsRequest;
@@ -17,9 +18,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class PlanService {
     private final PlanRepository repository;
+    private final BillingRepricingService repricing;
 
-    public PlanService(PlanRepository repository) {
+    public PlanService(PlanRepository repository, BillingRepricingService repricing) {
         this.repository = repository;
+        this.repricing = repricing;
     }
 
     @Transactional
@@ -57,10 +60,16 @@ public class PlanService {
 
     @Transactional
     public TariffView addTariff(Long id, TariffRequest request) {
-        Plan plan = active(id);
+        // Serialize tariff posts for this plan; the same transaction owns tariff, repricing and audit.
+        Plan plan = repository.findForTariffUpdate(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Plan inexistente: " + id));
+        if (!plan.isActive()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Plan archivado: " + id);
+        }
         appendTariff(plan, request);
         repository.flush();
         PlanTariff tariff = plan.getTariffs().getLast();
+        repricing.reprice(plan, tariff);
         return TariffView.from(tariff);
     }
 
@@ -97,6 +106,10 @@ public class PlanService {
 
     private static void appendTariff(Plan plan, TariffRequest request) {
         LocalDate proposed = request.effectiveFrom();
+        if (proposed.getDayOfMonth() != 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La vigencia de la tarifa debe comenzar el primer día del mes");
+        }
         for (PlanTariff existing : plan.getTariffs()) {
             LocalDate earlier = proposed.isBefore(existing.getEffectiveFrom())
                     ? proposed : existing.getEffectiveFrom();

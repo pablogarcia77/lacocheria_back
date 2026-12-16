@@ -11,6 +11,7 @@ import jakarta.persistence.Table;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "families")
@@ -36,9 +37,9 @@ public class Family {
         this.planId = planId;
     }
 
-    void addMember(String dni, String name, String phone, String address,
+    void addMember(String dni, String name, String phone, String address, LocalDate birthDate,
                    FamilyRelationship relationship, String relationshipDescription) {
-        members.add(new FamilyMember(this, dni, name, phone, address, relationship, relationshipDescription));
+        members.add(new FamilyMember(this, dni, name, phone, address, birthDate, relationship, relationshipDescription));
     }
 
     public Long getId() {

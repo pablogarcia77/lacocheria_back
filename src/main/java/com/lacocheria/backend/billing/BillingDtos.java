@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
 
@@ -29,14 +30,24 @@ public final class BillingDtos {
         }
     }
 
+    public record AmountChangeView(Long id, BigDecimal oldAmount, BigDecimal newAmount,
+                                   LocalDateTime changedAt, Long tariffId) {
+        static AmountChangeView from(InstallmentAmountChange change) {
+            return new AmountChangeView(change.getId(), change.getOldAmount(), change.getNewAmount(),
+                    change.getChangedAt(), change.getTariffId());
+        }
+    }
+
     public record InstallmentView(Long id, Long familyId, YearMonth period, LocalDate dueDate,
                                   BigDecimal amount, BigDecimal paidAmount,
-                                  InstallmentStatus status, List<PaymentView> payments) {
+                                  InstallmentStatus status, List<PaymentView> payments,
+                                  List<AmountChangeView> amountChanges) {
         static InstallmentView from(Installment installment) {
             return new InstallmentView(installment.getId(), installment.getFamilyId(),
                     installment.getPeriod(), installment.getDueDate(), installment.getAmount(),
                     installment.getPaidAmount(), installment.getStatus(),
-                    installment.getPayments().stream().map(PaymentView::from).toList());
+                    installment.getPayments().stream().map(PaymentView::from).toList(),
+                    installment.getAmountChanges().stream().map(AmountChangeView::from).toList());
         }
     }
 }

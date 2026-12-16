@@ -72,9 +72,9 @@ public class BillingService {
         Installment installment = installments.findForPayment(id).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuota inexistente: " + id));
         YearMonth period = installment.getPeriod();
-        if (!YearMonth.from(request.paymentDate()).equals(period)) {
+        if (request.paymentDate().isBefore(period.atDay(1))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "El pago debe registrarse entre el día 1 y el último día de " + period);
+                    "El pago no puede ser anterior al primer día de " + period);
         }
         if (installment.getPaidAmount().add(request.amount()).compareTo(installment.getAmount()) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,

@@ -13,6 +13,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
+import java.time.LocalDate;
+
 @Entity
 @Table(name = "family_members", uniqueConstraints = @UniqueConstraint(name = "uk_family_members_dni", columnNames = "dni"))
 public class FamilyMember {
@@ -30,6 +32,9 @@ public class FamilyMember {
     @Column(nullable = false)
     private String name;
 
+    @Column(name = "birth_date")
+    private LocalDate birthDate;
+
     @Column(nullable = false)
     private String phone;
 
@@ -46,18 +51,19 @@ public class FamilyMember {
     protected FamilyMember() {
     }
 
-    FamilyMember(Family family, String dni, String name, String phone, String address,
+    FamilyMember(Family family, String dni, String name, String phone, String address, LocalDate birthDate,
                  FamilyRelationship relationship, String relationshipDescription) {
         this.family = family;
         this.dni = dni;
-        revise(name, phone, address, relationship, relationshipDescription);
+        revise(name, phone, address, birthDate, relationship, relationshipDescription);
     }
 
-    void revise(String name, String phone, String address, FamilyRelationship relationship,
-                String relationshipDescription) {
+    void revise(String name, String phone, String address, LocalDate birthDate,
+                FamilyRelationship relationship, String relationshipDescription) {
         this.name = name;
         this.phone = phone;
         this.address = address;
+        this.birthDate = birthDate;
         this.relationship = relationship;
         this.relationshipDescription = relationshipDescription;
     }
@@ -72,6 +78,10 @@ public class FamilyMember {
 
     public String getName() {
         return name;
+    }
+
+    public LocalDate getBirthDate() {
+        return birthDate;
     }
 
     public String getPhone() {

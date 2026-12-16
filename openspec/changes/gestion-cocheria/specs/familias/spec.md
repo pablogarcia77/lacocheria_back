@@ -7,11 +7,15 @@ Representar asociados y vínculos familiares con información de contacto comple
 ## ADDED Requirements
 
 ### Requirement: Composición y datos obligatorios
-Cada grupo SHALL tener exactamente un titular y un único plan asignado. Cada integrante SHALL registrar DNI, nombre y apellido, teléfono y dirección; los demás miembros SHALL poder clasificarse como cónyuge, hijo o adherente con descripción del vínculo.
+Cada grupo SHALL tener exactamente un titular y un único plan asignado; un mismo plan SHALL poder asociarse a varios grupos. Cada integrante SHALL registrar DNI, nombre y apellido, fecha de nacimiento, teléfono y dirección; los demás miembros SHALL poder clasificarse como cónyuge, hijo o adherente con descripción del vínculo. El rango de edad del plan SHALL ser informativo y no SHALL impedir su asignación.
 
 #### Scenario: Alta familiar
 - **WHEN** se registra titular, cónyuge, hijo y adherente con sus datos y un plan existente
 - **THEN** el grupo conserva sus cuatro integrantes y exactamente un plan
+
+#### Scenario: Plan compartido y edad informativa
+- **WHEN** dos grupos con integrantes de cualquier edad solicitan el mismo plan
+- **THEN** ambos grupos quedan asociados al plan sin rechazo por rango etario
 
 #### Scenario: Falta de titular
 - **WHEN** se intenta registrar un grupo sin titular o con dos titulares

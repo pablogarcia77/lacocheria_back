@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,13 +69,13 @@ class FamilyServiceTest {
         assertStatus(HttpStatus.BAD_REQUEST, () -> service.create(request(planId, titular("101"),
                 member("101", FamilyRelationship.HIJO, null))));
         assertStatus(HttpStatus.BAD_REQUEST, () -> service.create(request(planId,
-                new FamilyRequest.MemberRequest("101", "", "555", "Calle 1", FamilyRelationship.TITULAR, null))));
+                new FamilyRequest.MemberRequest("101", "", "555", "Calle 1", LocalDate.of(1990, 1, 1), FamilyRelationship.TITULAR, null))));
         assertStatus(HttpStatus.BAD_REQUEST, () -> service.create(request(planId,
-                new FamilyRequest.MemberRequest("101", "Ana", "", "Calle 1", FamilyRelationship.TITULAR, null))));
+                new FamilyRequest.MemberRequest("101", "Ana", "", "Calle 1", LocalDate.of(1990, 1, 1), FamilyRelationship.TITULAR, null))));
         assertStatus(HttpStatus.BAD_REQUEST, () -> service.create(request(planId,
-                new FamilyRequest.MemberRequest("101", "Ana", "555", " ", FamilyRelationship.TITULAR, null))));
+                new FamilyRequest.MemberRequest("101", "Ana", "555", " ", LocalDate.of(1990, 1, 1), FamilyRelationship.TITULAR, null))));
         assertStatus(HttpStatus.BAD_REQUEST, () -> service.create(request(planId,
-                new FamilyRequest.MemberRequest("101", "Ana", "555", "Calle 1", null, null))));
+                new FamilyRequest.MemberRequest("101", "Ana", "555", "Calle 1", LocalDate.of(1990, 1, 1), null, null))));
         assertStatus(HttpStatus.NOT_FOUND, () -> service.create(request(Long.MAX_VALUE, titular("101"))));
 
         FamilyResponse first = service.create(request(planId, titular("101")));
@@ -100,6 +101,45 @@ class FamilyServiceTest {
                 .contains("Pareja");
     }
 
+    @Test
+    void requiresBirthDatesOnCreateAndUpdateAndRejectsFutureDates() {
+        Long planId = activePlan();
+        LocalDate future = LocalDate.now().plusDays(1);
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.create(request(planId,
+                new FamilyRequest.MemberRequest("400", "Ana", "555", "Calle 1", null, FamilyRelationship.TITULAR, null))));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.create(request(planId,
+                new FamilyRequest.MemberRequest("400", "Ana", "555", "Calle 1", future, FamilyRelationship.TITULAR, null))));
+
+        FamilyResponse family = service.create(request(planId, titular("400")));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.update(family.id(), request(planId,
+                new FamilyRequest.MemberRequest("400", "Ana", "555", "Calle 1", null, FamilyRelationship.TITULAR, null))));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.update(family.id(), request(planId,
+                new FamilyRequest.MemberRequest("400", "Ana", "555", "Calle 1", future, FamilyRelationship.TITULAR, null))));
+        assertThat(service.get(family.id()).members().getFirst().birthDate()).isEqualTo(LocalDate.of(1990, 1, 1));
+    }
+
+    @Test
+    void birthDateIsReturnedAfterUpdatesAndDoesNotRestrictPlanAssignmentByAge() {
+        Long planId = plans.saveAndFlush(new Plan("Plan adultos", 30, 60, FuneralService.CREMACION,
+                "Servicio completo", List.of())).getId();
+        LocalDate outsideAgeRange = LocalDate.now().minusYears(10);
+        FamilyResponse family = service.create(request(planId,
+                new FamilyRequest.MemberRequest("500", "Ana", "555", "Calle 1", outsideAgeRange,
+                        FamilyRelationship.TITULAR, null)));
+        assertThat(family.members().getFirst().birthDate()).isEqualTo(outsideAgeRange);
+        assertThat(service.list()).filteredOn(response -> response.id().equals(family.id()))
+                .singleElement().extracting(response -> response.members().getFirst().birthDate())
+                .isEqualTo(outsideAgeRange);
+
+        LocalDate revisedDate = LocalDate.now().minusYears(100);
+        FamilyResponse updated = service.update(family.id(), request(planId,
+                new FamilyRequest.MemberRequest("500", "Ana", "555", "Calle 1", revisedDate,
+                        FamilyRelationship.TITULAR, null)));
+        assertThat(updated.members().getFirst().birthDate()).isEqualTo(revisedDate);
+        families.flush();
+        assertThat(service.get(family.id()).members().getFirst().birthDate()).isEqualTo(revisedDate);
+    }
+
     private Long activePlan() {
         return plans.saveAndFlush(new Plan("Plan familiar", 0, 99, FuneralService.CREMACION,
                 "Servicio completo", List.of())).getId();
@@ -115,7 +155,7 @@ class FamilyServiceTest {
 
     private static FamilyRequest.MemberRequest member(String dni, FamilyRelationship relationship, String description) {
         return new FamilyRequest.MemberRequest(dni, "Ana Pérez", "555-0100", "Calle 1",
-                relationship, description);
+                LocalDate.of(1990, 1, 1), relationship, description);
     }
 
     private static void assertStatus(HttpStatus status, Runnable action) {

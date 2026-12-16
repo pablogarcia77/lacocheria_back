@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Registrar cuotas mensuales y cobros manuales de cada grupo familiar sin duplicar períodos ni alterar importes históricos tras cambios tarifarios.
+Registrar cuotas mensuales y cobros manuales, incluidos pagos atrasados, sin duplicar períodos y con trazabilidad de los ajustes tarifarios.
 
 ## ADDED Requirements
 
-### Requirement: Cuota del mes
-El sistema SHALL generar una única cuota por grupo y mes, con importe igual a la tarifa vigente del plan más un cargo fijo por cada adherente, conservando el importe calculado. La ventana de cobro del mes SHALL abarcar del día 1 al último día del mismo mes.
+### Requirement: Cuota del mes y ajuste de tarifa
+El sistema SHALL generar una única cuota por grupo y mes con la tarifa vigente al primer día del mes más el cargo por cada adherente. Al actualizar la tarifa SHALL ajustar de inmediato las cuotas impagas o parciales de todos los grupos del plan desde el mes de vigencia, registrando importe anterior y nuevo; las cuotas pagadas SHALL permanecer inalteradas. Si el nuevo importe fuera inferior a pagos ya realizados, SHALL rechazar el ajuste completo.
 
 #### Scenario: Diciembre
 - **WHEN** se genera una cuota de diciembre para un grupo con adherentes
@@ -17,13 +17,21 @@ El sistema SHALL generar una única cuota por grupo y mes, con importe igual a l
 - **WHEN** se intenta generar por segunda vez la cuota del mismo grupo y mes
 - **THEN** el sistema rechaza el duplicado
 
+#### Scenario: Actualización con grupos que ya tienen cuotas
+- **WHEN** se modifica la tarifa de un plan compartido por varios grupos y existen cuotas impagas en el mes de vigencia
+- **THEN** se recalculan las cuotas de todos esos grupos y se conserva el historial del ajuste
+
 ### Requirement: Pago manual
-El sistema SHALL registrar pagos manuales con importe, fecha y referencia, SHALL impedir sobrepagos y SHALL mostrar el saldo y estado de la cuota.
+El sistema SHALL registrar pagos manuales con importe, fecha y referencia, SHALL impedir sobrepagos y SHALL mostrar saldo y estado. Un pago SHALL poder registrarse desde el primer día del mes facturado en adelante, incluidos meses posteriores.
 
 #### Scenario: Pago dentro del mes
 - **WHEN** un Cobrador carga un pago con fecha dentro del período y monto menor o igual al saldo
-- **THEN** el saldo y estado se actualizan sin modificar el importe original
+- **THEN** el saldo y estado se actualizan
 
-#### Scenario: Pago fuera de período
-- **WHEN** se intenta cargar un pago con fecha fuera del mes de la cuota
+#### Scenario: Pago atrasado
+- **WHEN** un Cobrador registra en enero un pago de una cuota de diciembre
+- **THEN** se acepta el cobro y se conserva la fecha efectiva de pago
+
+#### Scenario: Pago anterior al período
+- **WHEN** se intenta cargar un pago anterior al primer día del mes facturado
 - **THEN** el pago se rechaza

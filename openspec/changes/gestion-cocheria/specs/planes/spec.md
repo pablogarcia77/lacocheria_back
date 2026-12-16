@@ -14,7 +14,7 @@ El Administrador SHALL poder crear, consultar, modificar y dar de baja planes co
 - **THEN** el plan queda disponible para asignación a grupos familiares
 
 ### Requirement: Historial de tarifas
-Cada plan SHALL registrar una cuota mensual y un monto fijo por adherente con fecha de vigencia; SHALL conservar las tarifas anteriores para consulta. Los ajustes posteriores SHALL respetar un intervalo mínimo de seis meses entre fechas de vigencia.
+Cada plan SHALL registrar una cuota mensual y un monto fijo por adherente con vigencia desde el primer día de un mes; SHALL conservar las tarifas anteriores para consulta. Los ajustes posteriores SHALL respetar un intervalo mínimo de seis meses entre fechas de vigencia. El Administrador SHALL poder cargar el ajuste el último día del mes anterior o el primer día del mes de aplicación, y la nueva tarifa SHALL aplicarse al plan compartido por todos los grupos desde el mes indicado.
 
 #### Scenario: Actualización semestral
 - **WHEN** el Administrador registra una tarifa con vigencia al menos seis meses después de la anterior
@@ -23,3 +23,7 @@ Cada plan SHALL registrar una cuota mensual y un monto fijo por adherente con fe
 #### Scenario: Cambio prematuro
 - **WHEN** se intenta registrar otra tarifa con vigencia anterior a los seis meses
 - **THEN** el sistema rechaza el cambio
+
+#### Scenario: Vigencia a mitad de mes
+- **WHEN** se intenta registrar una tarifa con inicio el día 15
+- **THEN** el sistema la rechaza porque sólo admite vigencias desde el día 1
