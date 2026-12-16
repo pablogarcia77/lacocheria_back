@@ -16,9 +16,11 @@ mvn spring-boot:run
 
 La base local predeterminada es H2 persistente en `./data/` (excluida de Git). Para PostgreSQL, configurar `DB_URL=jdbc:postgresql://host:5432/lacocheria`, `DB_USER`, `DB_PASSWORD` y gestionar el esquema con migraciones antes de producción. `DDL_AUTO=update` es sólo para desarrollo. Cambiar `JWT_SECRET` invalida los tokens existentes. Ejecutar pruebas con `mvn test` usando JDK 25.
 
+Para servir el frontend desde otro origen, configurar `APP_CORS_ORIGINS` con una lista de orígenes exactos separados por comas (por ejemplo `http://localhost:4200,https://gestion.ejemplo.com`). Sin esta variable sólo se recomienda el proxy `/api` bajo el mismo origen.
+
 ## Endpoints
 
-Todos requieren `Authorization: Bearer <token>`, excepto `POST /api/auth/login`. El cuerpo del login es `{"username":"admin","password":"..."}`; el token firmado vence a las 6 horas. El Administrador gestiona `/api/users` (GET, POST, PUT `/{id}`, DELETE `/{id}`), con roles `ADMINISTRADOR`, `CONTADOR`, `VENDEDOR`, `COBRADOR`.
+Todos requieren `Authorization: Bearer <token>`, excepto `POST /api/auth/login`. El cuerpo del login es `{"username":"admin","password":"..."}`; la respuesta incluye token firmado (vence a las 6 horas), `username` y `role` para la navegación frontend. El Administrador gestiona `/api/users` (GET, POST, PUT `/{id}`, DELETE `/{id}`), con roles `ADMINISTRADOR`, `CONTADOR`, `VENDEDOR`, `COBRADOR`.
 
 - `/api/plans` — GET listado, GET `/{id}`, POST alta, PUT `/{id}` datos y beneficios, DELETE `/{id}` archivo lógico. Tarifas: GET y POST `/{id}/tariffs`. Sólo el Administrador modifica planes.
 - `/api/families` — GET listado, GET `/{id}`, POST, PUT `/{id}`, DELETE `/{id}`. Escritura: Administrador o Vendedor. Cada integrante requiere `birthDate` (AAAA-MM-DD), además de DNI y datos de contacto; se registra sin aplicar todavía el límite de edad del plan. Un grupo tiene un titular y un plan; un plan del catálogo puede cubrir varios grupos.

@@ -30,12 +30,12 @@ public class AuthController {
         if (!passwordEncoder.matches(request.password(), account.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
         }
-        return new TokenResponse(jwtService.issueToken(account), "Bearer", 6 * 60 * 60);
+        return new TokenResponse(jwtService.issueToken(account), "Bearer", 6 * 60 * 60, account.getRole(), account.getUsername());
     }
 
     public record LoginRequest(@NotBlank String username, @NotBlank String password) {
     }
 
-    public record TokenResponse(String token, String tokenType, long expiresIn) {
+    public record TokenResponse(String token, String tokenType, long expiresIn, UserRole role, String username) {
     }
 }
