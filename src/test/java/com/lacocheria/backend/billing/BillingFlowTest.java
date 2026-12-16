@@ -158,24 +158,38 @@ class BillingFlowTest {
     }
 
     @Test
-    void tariffConflictRollsBackTariffAndAllRepricingAndAudit() {
-        Long planId = createPlan("Saldo insuficiente", "100", "0");
+    void lowerTariffKeepsPaidInstallmentsHistoricalAndPreservesExcessPaidOnOpenOnes() {
+        Long planId = createPlan("Tarifa reducida", "100", "0");
         Long firstFamily = createFamily(planId, "33000001");
         Long secondFamily = createFamily(planId, "33000002");
+        Long thirdFamily = createFamily(planId, "33000003");
         var pending = billing.create(new CreateInstallmentRequest(firstFamily, YearMonth.of(2026, 7)));
         var partial = billing.create(new CreateInstallmentRequest(secondFamily, YearMonth.of(2026, 7)));
-        billing.pay(partial.id(), new PaymentRequest(new BigDecimal("90"), LocalDate.of(2026, 7, 10), "Recibo"));
+        var paid = billing.create(new CreateInstallmentRequest(thirdFamily, YearMonth.of(2026, 7)));
+        billing.pay(partial.id(), new PaymentRequest(new BigDecimal("90"), LocalDate.of(2026, 7, 10), "Parcial"));
+        billing.pay(paid.id(), new PaymentRequest(new BigDecimal("100"), LocalDate.of(2026, 7, 10), "Completo"));
 
-        assertThatThrownBy(() -> plans.addTariff(planId,
-                new TariffRequest(LocalDate.of(2026, 7, 1), new BigDecimal("80"), BigDecimal.ZERO)))
+        var tariff = plans.addTariff(planId,
+                new TariffRequest(LocalDate.of(2026, 7, 1), new BigDecimal("80"), BigDecimal.ZERO));
+        assertThat(plans.history(planId)).hasSize(2);
+        assertThat(billing.get(pending.id()).amount()).isEqualByComparingTo("80");
+        var adjusted = billing.get(partial.id());
+        assertThat(adjusted.amount()).isEqualByComparingTo("80");
+        assertThat(adjusted.paidAmount()).isEqualByComparingTo("90");
+        assertThat(adjusted.status()).isEqualTo(InstallmentStatus.PAGADA);
+        assertThat(adjusted.payments()).singleElement().satisfies(payment ->
+                assertThat(payment.reference()).isEqualTo("Parcial"));
+        assertThat(adjusted.amountChanges()).singleElement().satisfies(change -> {
+            assertThat(change.oldAmount()).isEqualByComparingTo("100");
+            assertThat(change.newAmount()).isEqualByComparingTo("80");
+            assertThat(change.tariffId()).isEqualTo(tariff.id());
+        });
+        assertThat(billing.get(paid.id()).amount()).isEqualByComparingTo("100");
+        assertThat(billing.get(paid.id()).amountChanges()).isEmpty();
+        assertThatThrownBy(() -> billing.pay(partial.id(), new PaymentRequest(
+                new BigDecimal("1"), LocalDate.of(2026, 8, 1), "Extra")))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
-        assertThat(plans.history(planId)).hasSize(1);
-        assertThat(billing.get(pending.id()).amount()).isEqualByComparingTo("100");
-        assertThat(billing.get(pending.id()).amountChanges()).isEmpty();
-        assertThat(billing.get(partial.id()).amount()).isEqualByComparingTo("100");
-        assertThat(billing.get(partial.id()).paidAmount()).isEqualByComparingTo("90");
-        assertThat(billing.get(partial.id()).amountChanges()).isEmpty();
     }
 
     @Test
