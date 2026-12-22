@@ -17,9 +17,17 @@ El sistema SHALL autenticar credenciales con contraseñas cifradas y emitir un t
 - **WHEN** un cliente presenta contraseña incorrecta o token inválido
 - **THEN** el acceso al recurso protegido es denegado sin revelar credenciales
 
+#### Scenario: Suspensión revoca accesos existentes
+- **WHEN** el Administrador suspende una cuenta desde `/api/users/{id}/status`
+- **THEN** sus credenciales y los tokens emitidos previamente reciben 401 hasta que la cuenta sea reactivada
+
 ### Requirement: Usuarios y autorización
 El sistema SHALL permitir al Administrador administrar usuarios con roles Administrador, Contador, Vendedor y Cobrador; SHALL impedir que otros roles administren usuarios y planes.
 
 #### Scenario: Gestión restringida
 - **WHEN** un Vendedor intenta modificar un plan o un usuario
 - **THEN** el servidor responde acceso prohibido
+
+#### Scenario: Evitar pérdida de administración
+- **WHEN** se intenta suspender, eliminar, degradar o renombrar la propia cuenta administradora, o suspender, eliminar o degradar al último administrador activo
+- **THEN** el servidor rechaza la operación sin modificar cuentas; el cambio de contraseña de la propia cuenta permanece permitido

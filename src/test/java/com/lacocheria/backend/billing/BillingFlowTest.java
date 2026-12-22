@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -31,13 +32,14 @@ class BillingFlowTest {
     @Autowired PlanService plans;
     @Autowired FamilyService families;
     @Autowired BillingService billing;
+    @Autowired JsonMapper json;
 
     @Test
     void preservesEarlierMonthsAndAcceptsLatePayments() {
-        Long planId = plans.create(new CreateRequest("Integral", 0, 99, FuneralService.CREMACION,
-                "Cremación", List.of(), new TariffRequest(LocalDate.of(2026, 1, 1),
+        Long planId = plans.create(new CreateRequest("Integral", 0, 99,
+                "Parcela o cremación", List.of(), new TariffRequest(LocalDate.of(2026, 1, 1),
                 new BigDecimal("10000"), new BigDecimal("2000")))).id();
-        Long familyId = families.create(new FamilyRequest(planId, List.of(
+        Long familyId = families.create(new FamilyRequest(planId, FuneralService.CREMACION, List.of(
                 new FamilyRequest.MemberRequest("31000001", "Ana", "111", "Calle 1", LocalDate.of(1980, 1, 1), FamilyRelationship.TITULAR, null),
                 new FamilyRequest.MemberRequest("31000002", "Luis", "222", "Calle 2", LocalDate.of(2000, 1, 1), FamilyRelationship.ADHERENTE, "Nieto")))).id();
 
@@ -58,25 +60,63 @@ class BillingFlowTest {
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
         assertThatThrownBy(() -> billing.pay(july.id(), new PaymentRequest(new BigDecimal("10"),
-                LocalDate.of(2026, 6, 30), "Antes")))
+                LocalDate.of(2026, 6, 30), "Antes", null)))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThat(billing.pay(july.id(), new PaymentRequest(new BigDecimal("6000"),
-                LocalDate.of(2026, 8, 1), "Recibo 1")).status()).isEqualTo(InstallmentStatus.PARCIAL);
+                LocalDate.of(2026, 8, 1), "Recibo 1", null)).status()).isEqualTo(InstallmentStatus.PARCIAL);
         assertThatThrownBy(() -> billing.pay(july.id(), new PaymentRequest(new BigDecimal("11000"),
-                LocalDate.of(2026, 7, 31), "Exceso")))
+                LocalDate.of(2026, 7, 31), "Exceso", null)))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
         var paid = billing.pay(july.id(), new PaymentRequest(new BigDecimal("10000"),
-                LocalDate.of(2027, 2, 1), "Recibo 2"));
+                LocalDate.of(2027, 2, 1), "Recibo 2", null));
         assertThat(paid.status()).isEqualTo(InstallmentStatus.PAGADA);
         assertThat(paid.paidAmount()).isEqualByComparingTo("16000");
     }
 
     @Test
+    void persistsPaymentMethodsAndAcceptsRequestsWithoutMethod() throws Exception {
+        Long planId = createPlan("Medios de pago", "100", "0");
+        Long familyId = createFamily(planId, "36000001");
+        var installment = billing.create(new CreateInstallmentRequest(familyId, YearMonth.of(2026, 7)));
+
+        for (PaymentMethod method : PaymentMethod.values()) {
+            String body = """
+                    {"amount":20,"paymentDate":"2026-07-10","reference":"Recibo %s","method":"%s"}
+                    """.formatted(method, method);
+            PaymentRequest request = json.readValue(body, PaymentRequest.class);
+            assertThat(request.method()).isEqualTo(method);
+            billing.pay(installment.id(), request);
+        }
+        PaymentRequest oldRequest = json.readValue(
+                """
+                {"amount":20,"paymentDate":"2026-07-10","reference":"Recibo anterior"}
+                """, PaymentRequest.class);
+        assertThat(oldRequest.method()).isNull();
+        billing.pay(installment.id(), oldRequest);
+
+        var saved = billing.get(installment.id());
+        assertThat(saved.payments()).extracting(BillingDtos.PaymentView::method)
+                .containsExactlyInAnyOrder(PaymentMethod.EFECTIVO, PaymentMethod.TRANSFERENCIA,
+                        PaymentMethod.DEBITO, PaymentMethod.CREDITO, null);
+        var response = json.readTree(json.writeValueAsString(saved));
+        List<String> responseMethods = new ArrayList<>();
+        for (var payment : response.path("payments")) {
+            assertThat(payment.path("reference").asText()).isNotBlank();
+            responseMethods.add(payment.path("method").isNull() ? null : payment.path("method").asText());
+            if (payment.path("reference").asText().equals("Recibo anterior")) {
+                assertThat(payment.path("method").isNull()).isTrue();
+            }
+        }
+        assertThat(responseMethods).containsExactlyInAnyOrder(
+                "EFECTIVO", "TRANSFERENCIA", "DEBITO", "CREDITO", null);
+    }
+
+    @Test
     void tariffMustStartOnFirstDayForBothNewAndExistingPlans() {
         assertThatThrownBy(() -> plans.create(new CreateRequest("Fecha inválida", 0, 99,
-                FuneralService.CREMACION, "Cremación", List.of(),
+                "Parcela o cremación", List.of(),
                 new TariffRequest(LocalDate.of(2026, 1, 2), new BigDecimal("100"), BigDecimal.ZERO))))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
@@ -98,8 +138,8 @@ class BillingFlowTest {
         var pending = billing.create(new CreateInstallmentRequest(firstFamily, YearMonth.of(2026, 7)));
         var paid = billing.create(new CreateInstallmentRequest(secondFamily, YearMonth.of(2026, 7)));
         var partial = billing.create(new CreateInstallmentRequest(secondFamily, YearMonth.of(2026, 8)));
-        billing.pay(paid.id(), new PaymentRequest(new BigDecimal("100"), LocalDate.of(2026, 7, 2), "Completo"));
-        billing.pay(partial.id(), new PaymentRequest(new BigDecimal("40"), LocalDate.of(2026, 9, 5), "Parcial"));
+        billing.pay(paid.id(), new PaymentRequest(new BigDecimal("100"), LocalDate.of(2026, 7, 2), "Completo", null));
+        billing.pay(partial.id(), new PaymentRequest(new BigDecimal("40"), LocalDate.of(2026, 9, 5), "Parcial", null));
 
         var tariff = plans.addTariff(planId,
                 new TariffRequest(LocalDate.of(2026, 7, 1), new BigDecimal("150"), new BigDecimal("20")));
@@ -138,7 +178,7 @@ class BillingFlowTest {
         Long familyId = createFamily(planId, "34000001");
         var july = billing.create(new CreateInstallmentRequest(familyId, YearMonth.of(2026, 7)));
         var later = billing.create(new CreateInstallmentRequest(familyId, YearMonth.of(2028, 1)));
-        families.update(familyId, new FamilyRequest(planId, List.of(
+        families.update(familyId, new FamilyRequest(planId, FuneralService.CREMACION, List.of(
                 new FamilyRequest.MemberRequest("34000001", "Titular", "111", "Calle 1",
                         LocalDate.of(1980, 1, 1), FamilyRelationship.TITULAR, null),
                 new FamilyRequest.MemberRequest("34000002", "Adherente", "222", "Calle 2",
@@ -166,8 +206,8 @@ class BillingFlowTest {
         var pending = billing.create(new CreateInstallmentRequest(firstFamily, YearMonth.of(2026, 7)));
         var partial = billing.create(new CreateInstallmentRequest(secondFamily, YearMonth.of(2026, 7)));
         var paid = billing.create(new CreateInstallmentRequest(thirdFamily, YearMonth.of(2026, 7)));
-        billing.pay(partial.id(), new PaymentRequest(new BigDecimal("90"), LocalDate.of(2026, 7, 10), "Parcial"));
-        billing.pay(paid.id(), new PaymentRequest(new BigDecimal("100"), LocalDate.of(2026, 7, 10), "Completo"));
+        billing.pay(partial.id(), new PaymentRequest(new BigDecimal("90"), LocalDate.of(2026, 7, 10), "Parcial", null));
+        billing.pay(paid.id(), new PaymentRequest(new BigDecimal("100"), LocalDate.of(2026, 7, 10), "Completo", null));
 
         var tariff = plans.addTariff(planId,
                 new TariffRequest(LocalDate.of(2026, 7, 1), new BigDecimal("80"), BigDecimal.ZERO));
@@ -187,7 +227,7 @@ class BillingFlowTest {
         assertThat(billing.get(paid.id()).amount()).isEqualByComparingTo("100");
         assertThat(billing.get(paid.id()).amountChanges()).isEmpty();
         assertThatThrownBy(() -> billing.pay(partial.id(), new PaymentRequest(
-                new BigDecimal("1"), LocalDate.of(2026, 8, 1), "Extra")))
+                new BigDecimal("1"), LocalDate.of(2026, 8, 1), "Extra", null)))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
     }
@@ -198,7 +238,7 @@ class BillingFlowTest {
         Long familyId = createFamily(planId, "35000001");
         var installment = billing.create(new CreateInstallmentRequest(familyId, YearMonth.of(2026, 7)));
         billing.pay(installment.id(), new PaymentRequest(new BigDecimal("90"),
-                LocalDate.of(2026, 7, 31), "Recibo"));
+                LocalDate.of(2026, 7, 31), "Recibo", null));
 
         var tariff = plans.addTariff(planId,
                 new TariffRequest(LocalDate.of(2026, 7, 1), new BigDecimal("90"), BigDecimal.ZERO));
@@ -213,7 +253,7 @@ class BillingFlowTest {
     }
 
     private Long createPlan(String name, String fee, String adherentFee) {
-        return plans.create(new CreateRequest(name, 0, 99, FuneralService.CREMACION, "Cremación",
+        return plans.create(new CreateRequest(name, 0, 99, "Parcela o cremación",
                 List.of(), new TariffRequest(LocalDate.of(2026, 1, 1),
                 new BigDecimal(fee), new BigDecimal(adherentFee)))).id();
     }
@@ -226,6 +266,6 @@ class BillingFlowTest {
             members.add(new FamilyRequest.MemberRequest(dni, "Adherente", "222", "Calle 2",
                     LocalDate.of(2000, 1, 1), FamilyRelationship.ADHERENTE, "Hijo"));
         }
-        return families.create(new FamilyRequest(planId, members)).id();
+        return families.create(new FamilyRequest(planId, FuneralService.CREMACION, members)).id();
     }
 }

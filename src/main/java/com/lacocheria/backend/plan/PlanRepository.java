@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PlanRepository extends JpaRepository<Plan, Long> {
-    List<Plan> findByActiveTrueOrderByNameAsc();
+    List<Plan> findByActiveOrderByNameAsc(boolean active);
     boolean existsByIdAndActiveTrue(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

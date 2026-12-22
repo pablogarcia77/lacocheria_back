@@ -3,6 +3,8 @@ package com.lacocheria.backend.security;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,8 +35,16 @@ public class UserManagementService {
 
     @Transactional
     public UserAccount update(Long id, String requestedUsername, String password, UserRole role) {
+        List<UserAccount> administrators = lockAdministrators();
         UserAccount account = find(id);
+        if (account.getRole() == UserRole.ADMINISTRADOR && role != UserRole.ADMINISTRADOR) {
+            rejectSelfOrLastAdministrator(account, administrators);
+        }
         String username = requestedUsername.trim();
+        if (account.getUsername().equals(SecurityContextHolder.getContext().getAuthentication().getName())
+                && !account.getUsername().equals(username)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot rename your own account");
+        }
         ensureUsernameAvailable(username, id);
         account.setUsername(username);
         account.setRole(role);
@@ -48,8 +58,43 @@ public class UserManagementService {
     }
 
     @Transactional
+    public UserAccount setStatus(Long id, boolean active) {
+        List<UserAccount> administrators = lockAdministrators();
+        UserAccount account = find(id);
+        if (!active) {
+            rejectSelfOrLastAdministrator(account, administrators);
+        }
+        account.setActive(active);
+        return save(account);
+    }
+
+    @Transactional
     public void delete(Long id) {
-        users.delete(find(id));
+        List<UserAccount> administrators = lockAdministrators();
+        UserAccount account = find(id);
+        rejectSelfOrLastAdministrator(account, administrators);
+        users.delete(account);
+    }
+
+    private List<UserAccount> lockAdministrators() {
+        List<UserAccount> administrators = users.lockActiveAdministrators(UserRole.ADMINISTRADOR);
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || administrators.stream()
+                .noneMatch(account -> account.getUsername().equals(authentication.getName()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator access required");
+        }
+        return administrators;
+    }
+
+    private void rejectSelfOrLastAdministrator(UserAccount account, List<UserAccount> administrators) {
+        String actor = SecurityContextHolder.getContext().getAuthentication().getName();
+        if (account.getUsername().equals(actor)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot suspend, delete or demote your own account");
+        }
+        if (account.isActive() && account.getRole() == UserRole.ADMINISTRADOR
+                && administrators.size() == 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "At least one active administrator is required");
+        }
     }
 
     private UserAccount find(Long id) {

@@ -26,7 +26,7 @@ El sistema SHALL generar una única cuota por grupo y mes con la tarifa vigente 
 - **THEN** se registra el ajuste a 80, se conservan los 90 cobrados y la cuota queda pagada sin saldo pendiente
 
 ### Requirement: Pago manual
-El sistema SHALL registrar pagos manuales con importe, fecha y referencia, SHALL impedir que un nuevo pago supere el saldo vigente y SHALL mostrar saldo y estado. Un pago SHALL poder registrarse desde el primer día del mes facturado en adelante, incluidos meses posteriores.
+El sistema SHALL registrar pagos manuales con importe, fecha y referencia, y MAY registrar un método (`EFECTIVO`, `TRANSFERENCIA`, `DEBITO`, `CREDITO`) sin exigirlo a clientes anteriores. Cada pago SHALL devolver el método registrado, o `null` para cobros históricos que no lo tengan. SHALL impedir que un nuevo pago supere el saldo vigente y SHALL mostrar saldo y estado. Un pago SHALL poder registrarse desde el primer día del mes facturado en adelante, incluidos meses posteriores. El método SHALL ser informativo; no implica procesamiento bancario.
 
 #### Scenario: Pago dentro del mes
 - **WHEN** un Cobrador carga un pago con fecha dentro del período y monto menor o igual al saldo
@@ -35,6 +35,10 @@ El sistema SHALL registrar pagos manuales con importe, fecha y referencia, SHALL
 #### Scenario: Pago atrasado
 - **WHEN** un Cobrador registra en enero un pago de una cuota de diciembre
 - **THEN** se acepta el cobro y se conserva la fecha efectiva de pago
+
+#### Scenario: Método registrado sin alterar cobros anteriores
+- **WHEN** se registra un nuevo pago con método Transferencia y referencia
+- **THEN** el método y la referencia se conservan en el historial; los pagos anteriores sin método siguen visibles con método sin registrar
 
 #### Scenario: Pago anterior al período
 - **WHEN** se intenta cargar un pago anterior al primer día del mes facturado

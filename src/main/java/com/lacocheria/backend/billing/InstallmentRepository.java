@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface InstallmentRepository extends JpaRepository<Installment, Long> {
     boolean existsByFamilyIdAndPeriod(Long familyId, LocalDate period);
+    boolean existsByFamilyId(Long familyId);
     List<Installment> findByFamilyIdOrderByPeriodDesc(Long familyId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

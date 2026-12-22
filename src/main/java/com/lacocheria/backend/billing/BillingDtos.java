@@ -21,12 +21,14 @@ public final class BillingDtos {
             @NotNull @DecimalMin(value = "0.00", inclusive = false)
             @Digits(integer = 13, fraction = 2) BigDecimal amount,
             @NotNull LocalDate paymentDate,
-            @NotBlank String reference) {}
+            @NotBlank String reference,
+            PaymentMethod method) {}
 
-    public record PaymentView(Long id, BigDecimal amount, LocalDate paymentDate, String reference) {
+    public record PaymentView(Long id, BigDecimal amount, LocalDate paymentDate,
+                              String reference, PaymentMethod method) {
         static PaymentView from(InstallmentPayment payment) {
             return new PaymentView(payment.getId(), payment.getAmount(),
-                    payment.getPaymentDate(), payment.getReference());
+                    payment.getPaymentDate(), payment.getReference(), payment.getMethod());
         }
     }
 

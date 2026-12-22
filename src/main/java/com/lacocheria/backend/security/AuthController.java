@@ -27,7 +27,7 @@ public class AuthController {
     public TokenResponse login(@Valid @RequestBody LoginRequest request) {
         UserAccount account = users.findByUsername(request.username().trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
-        if (!passwordEncoder.matches(request.password(), account.getPasswordHash())) {
+        if (!account.isActive() || !passwordEncoder.matches(request.password(), account.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
         }
         return new TokenResponse(jwtService.issueToken(account), "Bearer", 6 * 60 * 60, account.getRole(), account.getUsername());

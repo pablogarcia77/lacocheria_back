@@ -32,7 +32,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             String username = jwtService.parseUsername(authorization.substring(7));
             UserAccount account = users.findByUsername(username).orElse(null);
-            if (account == null) {
+            if (account == null || !account.isActive()) {
                 response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
                 return;
             }

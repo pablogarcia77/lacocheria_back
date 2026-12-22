@@ -5,8 +5,6 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -35,10 +33,6 @@ public class Plan {
     @Column(nullable = false)
     private int maxAge;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private FuneralService funeralService;
-
     @Column(nullable = false, length = 2000)
     private String funeralDetails;
 
@@ -54,17 +48,14 @@ public class Plan {
 
     protected Plan() {}
 
-    public Plan(String name, int minAge, int maxAge, FuneralService funeralService,
-                String funeralDetails, List<PlanBenefit> benefits) {
-        update(name, minAge, maxAge, funeralService, funeralDetails, benefits);
+    public Plan(String name, int minAge, int maxAge, String funeralDetails, List<PlanBenefit> benefits) {
+        update(name, minAge, maxAge, funeralDetails, benefits);
     }
 
-    public void update(String name, int minAge, int maxAge, FuneralService funeralService,
-                       String funeralDetails, List<PlanBenefit> benefits) {
+    public void update(String name, int minAge, int maxAge, String funeralDetails, List<PlanBenefit> benefits) {
         this.name = name;
         this.minAge = minAge;
         this.maxAge = maxAge;
-        this.funeralService = funeralService;
         this.funeralDetails = funeralDetails;
         this.benefits.clear();
         this.benefits.addAll(benefits);
@@ -97,7 +88,6 @@ public class Plan {
     public String getName() { return name; }
     public int getMinAge() { return minAge; }
     public int getMaxAge() { return maxAge; }
-    public FuneralService getFuneralService() { return funeralService; }
     public String getFuneralDetails() { return funeralDetails; }
     public List<PlanBenefit> getBenefits() { return List.copyOf(benefits); }
     public List<PlanTariff> getTariffs() { return List.copyOf(tariffs); }

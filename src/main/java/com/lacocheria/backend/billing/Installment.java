@@ -52,8 +52,9 @@ public class Installment {
         this.amount = amount;
     }
 
-    public void addPayment(BigDecimal amount, LocalDate paymentDate, String reference) {
-        payments.add(new InstallmentPayment(this, amount, paymentDate, reference));
+    public void addPayment(BigDecimal amount, LocalDate paymentDate, String reference,
+                           PaymentMethod method) {
+        payments.add(new InstallmentPayment(this, amount, paymentDate, reference, method));
     }
 
     void reprice(BigDecimal newAmount, PlanTariff tariff) {

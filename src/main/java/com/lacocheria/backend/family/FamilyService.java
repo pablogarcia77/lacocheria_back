@@ -1,6 +1,8 @@
 package com.lacocheria.backend.family;
 
+import com.lacocheria.backend.billing.InstallmentRepository;
 import com.lacocheria.backend.plan.PlanRepository;
+import com.lacocheria.backend.plan.FuneralService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,11 +22,14 @@ public class FamilyService {
     private final FamilyRepository families;
     private final FamilyMemberRepository members;
     private final PlanRepository plans;
+    private final InstallmentRepository installments;
 
-    public FamilyService(FamilyRepository families, FamilyMemberRepository members, PlanRepository plans) {
+    public FamilyService(FamilyRepository families, FamilyMemberRepository members, PlanRepository plans,
+                         InstallmentRepository installments) {
         this.families = families;
         this.members = members;
         this.plans = plans;
+        this.installments = installments;
     }
 
     @Transactional(readOnly = true)
@@ -43,7 +48,7 @@ public class FamilyService {
         requireAvailablePlan(input.planId());
         requireUnassignedDnis(input.members(), null);
 
-        Family family = new Family(input.planId());
+        Family family = new Family(input.planId(), input.funeralService());
         input.members().forEach(member -> family.addMember(member.dni(), member.name(), member.phone(),
                 member.address(), member.birthDate(), member.relationship(), member.relationshipDescription()));
         return FamilyResponse.from(save(family));
@@ -74,12 +79,18 @@ public class FamilyService {
         replacements.values().forEach(member -> family.addMember(member.dni(), member.name(), member.phone(),
                 member.address(), member.birthDate(), member.relationship(), member.relationshipDescription()));
         family.setPlanId(input.planId());
+        family.setFuneralService(input.funeralService());
         return FamilyResponse.from(save(family));
     }
 
     @Transactional
     public void delete(Long id) {
-        families.delete(findFamily(id));
+        Family family = families.findLockedById(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Family not found"));
+        if (installments.existsByFamilyId(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La familia tiene cuotas registradas y no se puede eliminar");
+        }
+        families.delete(family);
     }
 
     private Family findFamily(Long id) {
@@ -111,6 +122,9 @@ public class FamilyService {
         if (request == null || request.planId() == null || request.planId() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A plan ID is required");
         }
+        if (request.funeralService() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A funeral service is required");
+        }
         if (request.members() == null || request.members().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A family requires a titular and members");
         }
@@ -139,7 +153,7 @@ public class FamilyService {
         if (titularCount != 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A family requires exactly one titular");
         }
-        return new FamilyInput(request.planId(), normalized);
+        return new FamilyInput(request.planId(), request.funeralService(), normalized);
     }
 
     private LocalDate requiredBirthDate(LocalDate birthDate) {
@@ -166,7 +180,7 @@ public class FamilyService {
         return value.strip();
     }
 
-    private record FamilyInput(Long planId, List<MemberInput> members) {
+    private record FamilyInput(Long planId, FuneralService funeralService, List<MemberInput> members) {
     }
 
     private record MemberInput(String dni, String name, String phone, String address, LocalDate birthDate,

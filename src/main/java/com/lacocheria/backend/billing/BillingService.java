@@ -33,7 +33,8 @@ public class BillingService {
 
     @Transactional
     public InstallmentView create(CreateInstallmentRequest request) {
-        Family family = family(request.familyId());
+        Family family = families.findLockedById(request.familyId()).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Familia inexistente: " + request.familyId()));
         YearMonth period = request.period();
         LocalDate firstDay = period.atDay(1);
         if (installments.existsByFamilyIdAndPeriod(family.getId(), firstDay)) {
@@ -80,7 +81,7 @@ public class BillingService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "El pago excede el saldo pendiente de la cuota");
         }
-        installment.addPayment(request.amount(), request.paymentDate(), request.reference());
+        installment.addPayment(request.amount(), request.paymentDate(), request.reference(), request.method());
         installments.flush();
         return InstallmentView.from(installment);
     }

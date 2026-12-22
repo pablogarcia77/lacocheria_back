@@ -1,16 +1,23 @@
 package com.lacocheria.backend.family;
 
+import com.lacocheria.backend.billing.Installment;
+import com.lacocheria.backend.billing.InstallmentRepository;
 import com.lacocheria.backend.plan.FuneralService;
 import com.lacocheria.backend.plan.Plan;
 import com.lacocheria.backend.plan.PlanRepository;
+import com.lacocheria.backend.plan.PlanService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,6 +38,17 @@ class FamilyServiceTest {
 
     @Autowired
     private PlanRepository plans;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private PlanService planService;
+
+    @Autowired
+    private JsonMapper jsonMapper;
+    @Autowired
+    private InstallmentRepository installments;
 
     @Test
     void createsListsReplacesMembersAndDeletesFamilies() {
@@ -56,6 +74,18 @@ class FamilyServiceTest {
         families.flush();
         assertStatus(HttpStatus.NOT_FOUND, () -> service.get(created.id()));
         assertThat(service.list()).extracting(FamilyResponse::id).contains(second.id()).doesNotContain(created.id());
+    }
+
+    @Test
+    void cannotDeleteFamilyWithRegisteredInstallments() {
+        Long planId = activePlan();
+        Long familyId = service.create(request(planId, titular("901"))).id();
+        Long installmentId = installments.saveAndFlush(
+                new Installment(familyId, YearMonth.of(2026, 1), new BigDecimal("100"))).getId();
+
+        assertStatus(HttpStatus.CONFLICT, () -> service.delete(familyId));
+        assertThat(service.get(familyId).planId()).isEqualTo(planId);
+        assertThat(installments.findById(installmentId)).isPresent();
     }
 
     @Test
@@ -120,7 +150,7 @@ class FamilyServiceTest {
 
     @Test
     void birthDateIsReturnedAfterUpdatesAndDoesNotRestrictPlanAssignmentByAge() {
-        Long planId = plans.saveAndFlush(new Plan("Plan adultos", 30, 60, FuneralService.CREMACION,
+        Long planId = plans.saveAndFlush(new Plan("Plan adultos", 30, 60,
                 "Servicio completo", List.of())).getId();
         LocalDate outsideAgeRange = LocalDate.now().minusYears(10);
         FamilyResponse family = service.create(request(planId,
@@ -140,13 +170,69 @@ class FamilyServiceTest {
         assertThat(service.get(family.id()).members().getFirst().birthDate()).isEqualTo(revisedDate);
     }
 
+    @Test
+    void separateFamiliesChooseEitherServiceUnderSamePlanAndCanKeepOrChangeTheirChoice() {
+        Long planId = activePlan();
+        FamilyResponse parcela = service.create(new FamilyRequest(planId, FuneralService.PARCELA,
+                List.of(titular("601"))));
+        FamilyResponse cremacion = service.create(new FamilyRequest(planId, FuneralService.CREMACION,
+                List.of(titular("602"))));
+        assertThat(parcela.funeralService()).isEqualTo(FuneralService.PARCELA);
+        assertThat(cremacion.funeralService()).isEqualTo(FuneralService.CREMACION);
+        String planJson = jsonMapper.writeValueAsString(planService.get(planId));
+        assertThat(planJson).contains("\"funeralDetails\":\"Servicio completo\"")
+                .doesNotContain("\"funeralService\"");
+
+        families.flush();
+        entityManager.clear();
+        assertThat(service.get(parcela.id()).funeralService()).isEqualTo(FuneralService.PARCELA);
+        assertThat(service.get(cremacion.id()).funeralService()).isEqualTo(FuneralService.CREMACION);
+
+        FamilyResponse unchanged = service.update(parcela.id(), new FamilyRequest(planId,
+                FuneralService.PARCELA, List.of(titular("601"))));
+        assertThat(unchanged.funeralService()).isEqualTo(FuneralService.PARCELA);
+        FamilyResponse changed = service.update(parcela.id(), new FamilyRequest(planId,
+                FuneralService.CREMACION, List.of(titular("601"))));
+        assertThat(changed.funeralService()).isEqualTo(FuneralService.CREMACION);
+        families.flush();
+        entityManager.clear();
+        assertThat(service.get(parcela.id()).funeralService()).isEqualTo(FuneralService.CREMACION);
+        assertThat(service.get(cremacion.id()).funeralService()).isEqualTo(FuneralService.CREMACION);
+    }
+
+    @Test
+    void missingChoiceIsRejectedOnCreateAndUpdateWithoutOverwritingAnExistingChoice() {
+        Long planId = activePlan();
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.create(new FamilyRequest(planId, null,
+                List.of(titular("603")))));
+        FamilyResponse existing = service.create(new FamilyRequest(planId, FuneralService.PARCELA,
+                List.of(titular("603"))));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.update(existing.id(), new FamilyRequest(planId, null,
+                List.of(titular("603")))));
+        assertThat(service.get(existing.id()).funeralService()).isEqualTo(FuneralService.PARCELA);
+    }
+
+    @Test
+    void olderFamiliesWithoutARecordedChoiceRemainUnassigned() {
+        Long planId = activePlan();
+        Family legacy = new Family(planId, null);
+        legacy.addMember("604", "Ana Pérez", "555-0100", "Calle 1",
+                LocalDate.of(1990, 1, 1), FamilyRelationship.TITULAR, null);
+        Long id = families.saveAndFlush(legacy).getId();
+        entityManager.clear();
+
+        assertThat(service.get(id).funeralService()).isNull();
+        assertThat(service.list()).filteredOn(family -> family.id().equals(id))
+                .singleElement().extracting(FamilyResponse::funeralService).isNull();
+    }
+
     private Long activePlan() {
-        return plans.saveAndFlush(new Plan("Plan familiar", 0, 99, FuneralService.CREMACION,
+        return plans.saveAndFlush(new Plan("Plan familiar", 0, 99,
                 "Servicio completo", List.of())).getId();
     }
 
     private static FamilyRequest request(Long planId, FamilyRequest.MemberRequest... members) {
-        return new FamilyRequest(planId, List.of(members));
+        return new FamilyRequest(planId, FuneralService.CREMACION, List.of(members));
     }
 
     private static FamilyRequest.MemberRequest titular(String dni) {

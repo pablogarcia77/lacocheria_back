@@ -41,6 +41,11 @@ public class UserController {
         return UserResponse.from(service.update(id, request.username(), request.password(), request.role()));
     }
 
+    @PutMapping("/{id}/status")
+    public UserResponse setStatus(@PathVariable Long id, @Valid @RequestBody StatusRequest request) {
+        return UserResponse.from(service.setStatus(id, request.active()));
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
@@ -59,9 +64,12 @@ public class UserController {
             @NotNull UserRole role) {
     }
 
-    public record UserResponse(Long id, String username, UserRole role) {
+    public record StatusRequest(@NotNull Boolean active) {
+    }
+
+    public record UserResponse(Long id, String username, UserRole role, boolean active) {
         public static UserResponse from(UserAccount account) {
-            return new UserResponse(account.getId(), account.getUsername(), account.getRole());
+            return new UserResponse(account.getId(), account.getUsername(), account.getRole(), account.isActive());
         }
     }
 }

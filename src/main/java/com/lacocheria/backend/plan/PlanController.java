@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -32,7 +33,9 @@ public class PlanController {
     }
 
     @GetMapping
-    public List<PlanView> list() { return service.list(); }
+    public List<PlanView> list(@RequestParam(required = false) Boolean active) {
+        return service.list(active == null || active);
+    }
 
     @GetMapping("/{id}")
     public PlanView get(@PathVariable Long id) { return service.get(id); }

@@ -67,4 +67,22 @@ class JwtAuthenticationFilterTest {
         assertEquals(401, revokedResponse.getStatus());
         assertFalse(proceeded.get());
     }
+
+    @Test
+    void deniesPreviouslyIssuedTokensWhenAccountIsSuspended() throws Exception {
+        UserAccount account = new UserAccount("seller", "hash", UserRole.VENDEDOR);
+        String token = tokens.issueToken(account);
+        account.setActive(false);
+        when(users.findByUsername("seller")).thenReturn(Optional.of(account));
+        var request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + token);
+        var response = new MockHttpServletResponse();
+        var proceeded = new AtomicBoolean();
+
+        filter.doFilter(request, response, (ignoredRequest, ignoredResponse) -> proceeded.set(true));
+
+        assertEquals(401, response.getStatus());
+        assertFalse(proceeded.get());
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
 }

@@ -29,14 +29,14 @@ public class PlanService {
     public PlanView create(CreateRequest request) {
         validateAges(request.minAge(), request.maxAge());
         Plan plan = new Plan(request.name(), request.minAge(), request.maxAge(),
-                request.funeralService(), request.funeralDetails(), benefits(request.details()));
+                request.funeralDetails(), benefits(request.details()));
         appendTariff(plan, request.tariff());
         return view(repository.saveAndFlush(plan));
     }
 
     @Transactional(readOnly = true)
-    public List<PlanView> list() {
-        return repository.findByActiveTrueOrderByNameAsc().stream().map(this::view).toList();
+    public List<PlanView> list(boolean active) {
+        return repository.findByActiveOrderByNameAsc(active).stream().map(this::view).toList();
     }
 
     @Transactional(readOnly = true)
@@ -53,7 +53,7 @@ public class PlanService {
     public PlanView update(Long id, DetailsRequest request) {
         Plan plan = active(id);
         validateAges(request.minAge(), request.maxAge());
-        plan.update(request.name(), request.minAge(), request.maxAge(), request.funeralService(),
+        plan.update(request.name(), request.minAge(), request.maxAge(),
                 request.funeralDetails(), benefits(request));
         return view(plan);
     }
@@ -131,7 +131,7 @@ public class PlanService {
 
     private PlanView view(Plan plan) {
         return new PlanView(plan.getId(), plan.getName(), plan.getMinAge(), plan.getMaxAge(),
-                plan.getFuneralService(), plan.getFuneralDetails(),
+                plan.getFuneralDetails(),
                 plan.getBenefits().stream().map(benefit -> new BenefitView(benefit.getType(),
                         benefit.getDescription(), benefit.getDiscountPercent())).toList(),
                 sortedTariffs(plan), plan.isActive());

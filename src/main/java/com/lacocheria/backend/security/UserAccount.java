@@ -27,6 +27,9 @@ public class UserAccount {
     @Column(nullable = false, length = 32)
     private UserRole role;
 
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean active = true;
+
     protected UserAccount() {
     }
 
@@ -52,6 +55,10 @@ public class UserAccount {
         return role;
     }
 
+    public boolean isActive() {
+        return active;
+    }
+
     public void setUsername(String username) {
         this.username = username;
     }
@@ -62,5 +69,9 @@ public class UserAccount {
 
     public void setRole(UserRole role) {
         this.role = role;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 }

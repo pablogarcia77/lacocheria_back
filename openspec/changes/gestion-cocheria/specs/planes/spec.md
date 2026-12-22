@@ -7,11 +7,15 @@ Administrar coberturas funerarias, beneficios asociados y tarifas vigentes e his
 ## ADDED Requirements
 
 ### Requirement: Catálogo y prestaciones
-El Administrador SHALL poder crear, consultar, modificar y dar de baja planes con nombre, rango de edad inclusive, parcela o cremación y descripción de la prestación; SHALL poder gestionar beneficios médicos y descuentos de farmacia y enfermería.
+El Administrador SHALL poder crear, consultar, modificar y dar de baja planes con nombre, rango de edad inclusive y descripción de la prestación; cada plan SHALL incluir siempre las dos alternativas, parcela y cremación, sin elegir una al crearlo. SHALL poder gestionar beneficios médicos y descuentos de farmacia y enfermería.
+
+#### Scenario: Consultar archivos sin alterar el catálogo vigente
+- **WHEN** un operador consulta `GET /api/plans?active=false`
+- **THEN** recibe los planes archivados, ordenados por nombre, y `GET /api/plans` sin filtro continúa mostrando sólo los activos
 
 #### Scenario: Alta de plan
-- **WHEN** el Administrador registra un plan con rango de edad válido, prestación y beneficios
-- **THEN** el plan queda disponible para asignación a grupos familiares
+- **WHEN** el Administrador registra un plan con rango de edad válido, descripción de la cobertura y beneficios
+- **THEN** el plan queda disponible para grupos familiares con ambas alternativas funerarias incluidas
 
 ### Requirement: Historial de tarifas
 Cada plan SHALL registrar una cuota mensual y un monto fijo por adherente con vigencia desde el primer día de un mes; SHALL conservar las tarifas anteriores para consulta. Los ajustes posteriores SHALL respetar un intervalo mínimo de seis meses entre fechas de vigencia. El Administrador SHALL poder cargar el ajuste cualquier día, y la nueva tarifa SHALL aplicarse al plan compartido por todos los grupos desde el mes indicado.

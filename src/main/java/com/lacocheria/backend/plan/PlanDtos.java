@@ -25,7 +25,6 @@ public final class PlanDtos {
             @NotBlank String name,
             @NotNull @PositiveOrZero Integer minAge,
             @NotNull @PositiveOrZero Integer maxAge,
-            @NotNull FuneralService funeralService,
             @NotBlank String funeralDetails,
             @NotNull List<@NotNull @Valid BenefitRequest> benefits) {}
 
@@ -33,12 +32,11 @@ public final class PlanDtos {
             @NotBlank String name,
             @NotNull @PositiveOrZero Integer minAge,
             @NotNull @PositiveOrZero Integer maxAge,
-            @NotNull FuneralService funeralService,
             @NotBlank String funeralDetails,
             @NotNull List<@NotNull @Valid BenefitRequest> benefits,
             @NotNull @Valid TariffRequest tariff) {
         DetailsRequest details() {
-            return new DetailsRequest(name, minAge, maxAge, funeralService, funeralDetails, benefits);
+            return new DetailsRequest(name, minAge, maxAge, funeralDetails, benefits);
         }
     }
 
@@ -56,6 +54,6 @@ public final class PlanDtos {
         }
     }
     public record PlanView(Long id, String name, int minAge, int maxAge,
-                           FuneralService funeralService, String funeralDetails,
-                           List<BenefitView> benefits, List<TariffView> tariffs, boolean active) {}
+                           String funeralDetails, List<BenefitView> benefits,
+                           List<TariffView> tariffs, boolean active) {}
 }
