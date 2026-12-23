@@ -32,13 +32,21 @@ docker compose up -d --build
 
 La web sirve `/api` mediante nginx hacia el backend en la red interna; el backend no tiene puerto publicado. Para detener sin borrar la base: `docker compose down`. No usar esta configuración H2 con `DDL_AUTO=update` como despliegue de producción.
 
+### Servidor Windows con PostgreSQL
+
+Usar los repositorios hermanos y `compose.server.yaml` **además** de `compose.yaml`; el Compose base sin el segundo archivo sigue siendo el entorno local con H2. En el servidor, `C:\apps\lacocheria\.env` (fuera de Git) contiene `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `APP_ADMIN_USERNAME` y `APP_ADMIN_PASSWORD`. No copiar datos H2 a una base PostgreSQL vacía sin una migración explícita.
+
+```powershell
+docker compose --env-file C:\apps\lacocheria\.env -f compose.yaml -f compose.server.yaml up -d --build
+```
+
+PostgreSQL 17 conserva sus datos en el volumen `lacocheria_postgres-data`; `docker compose down` no lo borra, pero `down -v` sí. El backend escucha sólo en `127.0.0.1:8080` y nginx publica el frontend en `127.0.0.1:8092`. En este servidor, Windows redirige `100.94.228.38:80` a `127.0.0.1:8092` y el firewall limita la entrada a la red Tailscale (`100.64.0.0/10`). `http://100.94.228.38/` no tiene TLS: no exponerlo a Internet sin dominio, certificado y proxy HTTPS. Antes de alojar datos irremplazables, establecer copias de seguridad verificadas de PostgreSQL; este despliegue no incluye backups ni migraciones versionadas de esquema (`DDL_AUTO=update`).
+
 ## GitHub Actions
 
-`.github/workflows/backend.yml` ejecuta `mvn verify` en pull requests y en `main`. Si las pruebas pasan en `main` (o se lanza manualmente desde `main`), el runner autohospedado Windows construye y reinicia **sólo** el backend mediante Docker Compose. Usa la misma pila `lacocheria` y conserva el volumen `lacocheria_backend-data`; no ejecuta `down` ni borra datos.
+`.github/workflows/backend.yml` ejecuta `mvn verify` en pull requests y en `main`. Si las pruebas pasan en `main` (o se lanza manualmente desde `main`), el runner autohospedado Windows reconstruye el backend con ambos archivos Compose, iniciando PostgreSQL si hace falta, sin ejecutar `down` ni borrar datos. Comprueba que `/api/plans` responde `401` sin sesión.
 
-En **ambos** repositorios, configurar la variable de GitHub Actions `DEPLOY_ENV_FILE` con la ruta **absoluta de Windows** al `.env` ya existente en el servidor (por ejemplo `C:\LaCocheria\.env`). El archivo debe ser legible por el usuario del runner y contener `JWT_SECRET`, `APP_ADMIN_USERNAME` y `APP_ADMIN_PASSWORD`; no subirlo al repositorio. El runner debe estar registrado con etiquetas `self-hosted` y `Windows`, tener Docker Desktop en modo contenedores Linux y Docker Compose v2 accesibles por su cuenta de servicio. Ambos repositorios deben ser accesibles para el checkout del runner. Antes del primer despliegue automatizado, iniciar la pila completa una vez con `docker compose up -d --build` desde los dos repositorios hermanos y el `.env` del servidor. Luego los workflows actualizan cada servicio por separado; no publicar `backend-data` ni cambiar el nombre del proyecto Compose.
-El despliegue comprueba que `/api/plans` responda `401` sin sesión antes de declararse correcto. Usa un mutex de Windows para serializar despliegues concurrentes.
-Los checkouts de Actions usan GitHub, no los directorios locales del desarrollador ni los repositorios del servidor: `compose.yaml`, Dockerfiles, `nginx.conf` y las fuentes deben estar publicados en `main`.
+En ambos repositorios, `DEPLOY_ENV_FILE` apunta a `C:\apps\lacocheria\.env`. El archivo no se sube a Git; debe ser legible por la cuenta del runner. Los runners tienen etiquetas `self-hosted` y `Windows`, acceso a Docker Desktop en modo Linux y Docker Compose, y descargan ambos repositorios como directorios hermanos. Los workflows serializan los despliegues con un mutex de Windows y no ejecutan pull requests en el servidor. Docker Desktop no tiene soporte oficial en Windows Server y depende de la sesión de escritorio que inicia su motor Linux: comprobar su arranque tras reiniciar el host. Las cuentas de los servicios runner usan `LocalSystem` para acceder al motor Docker; no permitir código no confiable en `main` o en workflows por el alcance de esos privilegios.
 
 ## Endpoints
 
