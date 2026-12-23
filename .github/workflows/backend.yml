@@ -40,7 +40,7 @@ jobs:
           ref: main
           path: lacocheria_front
           persist-credentials: false
-      - name: Desplegar backend conservando volumen H2
+      - name: Desplegar backend con PostgreSQL persistente
         shell: powershell
         env:
           DEPLOY_ENV_FILE: ${{ vars.DEPLOY_ENV_FILE }}
@@ -51,12 +51,13 @@ jobs:
             throw 'Configurar DEPLOY_ENV_FILE con la ruta absoluta del .env del servidor'
           }
           $compose = Join-Path $env:GITHUB_WORKSPACE 'lacocheria_back\compose.yaml'
+          $serverCompose = Join-Path $env:GITHUB_WORKSPACE 'lacocheria_back\compose.server.yaml'
           $mutex = [System.Threading.Mutex]::new($false, 'Global\LaCocheriaCompose')
           $locked = $false
           try {
             $locked = $mutex.WaitOne(600000)
             if (-not $locked) { throw 'No se pudo obtener el bloqueo de despliegue' }
-            docker compose --env-file $env:DEPLOY_ENV_FILE -f $compose -p lacocheria up -d --build --no-deps backend
+            docker compose --env-file $env:DEPLOY_ENV_FILE -f $compose -f $serverCompose -p lacocheria up -d --build backend
             if ($LASTEXITCODE -ne 0) { throw 'Falló el despliegue del backend' }
           } finally {
             if ($locked) { $mutex.ReleaseMutex() }
@@ -65,7 +66,7 @@ jobs:
           $status = 0
           for ($attempt = 1; $attempt -le 15; $attempt++) {
             try {
-              $response = Invoke-WebRequest -Uri 'http://127.0.0.1:8092/api/plans' -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+              $response = Invoke-WebRequest -Uri 'http://127.0.0.1:8080/api/plans' -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
               $status = [int]$response.StatusCode
             } catch {
               $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
